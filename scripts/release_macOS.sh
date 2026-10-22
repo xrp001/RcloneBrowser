@@ -59,10 +59,10 @@ plutil -lint "$APP/Contents/Info.plist"
 # 检查主程序、Qt 框架和插件，防止交付混入其他架构的依赖。
 while IFS= read -r -d '' binary; do
   if lipo -info "$binary" >/dev/null 2>&1; then
-    lipo -verify_arch "$ARCH" "$binary"
+    lipo "$binary" -verify_arch "$ARCH"
   fi
 done < <(find "$APP/Contents" -type f -print0)
-lipo -verify_arch "$ARCH" "$APP/Contents/MacOS/rclone-browser"
+lipo "$APP/Contents/MacOS/rclone-browser" -verify_arch "$ARCH"
 
 # 临时签名用于本地运行，不代表 Developer ID 签名或 Apple 公证。
 codesign --force --deep --sign - "$APP"
