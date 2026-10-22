@@ -101,3 +101,39 @@ jobs:
           name: rclone-browser-linux-x86_64
           path: release/*.AppImage
           if-no-files-found: error
+
+  build-macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt5
+        run: |
+          brew install qt@5
+          echo "QTDIR=$(brew --prefix qt@5)" >> "$GITHUB_ENV"
+
+      - name: Build macOS package
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "15.0"
+          BUILD_JOBS: "2"
+        run: bash scripts/release_macOS.sh "${{ matrix.arch }}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rclone-browser-macos-${{ matrix.arch }}
+          path: |
+            release/*-macos-${{ matrix.arch }}.zip
+            release/*-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error

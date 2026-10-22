@@ -62,7 +62,7 @@
 可在 [Releases 页面][3] 下载 Windows、macOS 和 Linux 平台的预编译二进制文件。
 
 * **Windows**: 64位/32位安装包，兼容 Windows 7 及以上版本
-* **macOS**: 兼容 macOS 10.9 及以上版本
+* **macOS**: 新构建提供 Apple Silicon（arm64）和 Intel（x86_64）版本，GitHub 构建包要求 macOS 15 及以上版本
 * **Linux**: 以 AppImage 格式发布，支持 x86_64, i386, armhf (树莓派) 架构
 
 > 💡 Linux 用户推荐使用 [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher) 获得更好的桌面集成体验
@@ -80,15 +80,22 @@ make -j$(nproc)
 ```
 
 ### macOS
+
+在目标架构的 Mac 上运行（需要 Xcode Command Line Tools、CMake 和 Qt5）：
+
 ```bash
-brew install qt5 cmake
-git clone https://github.com/xrp001/RcloneBrowser.git
-cd RcloneBrowser
-mkdir build && cd build
-cmake ..
-make -j$(sysctl -n hw.ncpu)
-make dmg
+brew install qt@5 cmake
+bash scripts/release_macOS.sh arm64
+# Intel Mac 使用：bash scripts/release_macOS.sh x86_64
 ```
+
+脚本支持通过 `QTDIR` 指定 Qt5 路径，默认从 Homebrew 查找；构建并行度默认为 2，可通过 `BUILD_JOBS` 调整。产物位于 `release/`，DMG 和 ZIP 文件名包含版本、提交号及架构。应用包含 Qt 运行库，rclone 仍需单独安装并在首选项中配置。
+
+没有 Mac 时，可在 GitHub Actions 手动运行 **Build Packages**，或推送 `v*` 标签触发构建。macOS 两个任务使用对应架构的 macOS 15 构建机，产物可在该次运行的 Artifacts 中下载；**Publish Release** 会收集两种架构的产物。
+
+本机脚本的最低系统版本默认与构建机系统主版本一致。若通过 `MACOSX_DEPLOYMENT_TARGET` 降低版本，必须同时提供兼容该版本的 Qt 和 SDK，并实际验证。当前云端包使用 macOS 15 作为最低版本。
+
+应用只做临时签名，未配置 Developer ID 签名或 Apple 公证；首次打开可能受 Gatekeeper 限制。构建成功不代表已通过实际 Mac 上的界面、传输和挂载验收。
 
 ### Windows
 在命令提示符中运行 `scripts\release_windows.cmd`。发布脚本会在编译前检查依赖，若有缺失会询问是否继续。

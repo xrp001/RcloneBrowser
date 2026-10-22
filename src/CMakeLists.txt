@@ -13,10 +13,6 @@ else()
   add_definitions("-pedantic -Wall -Wextra -Werror -std=c++11")
 endif()
 
-if (APPLE)
-  set(CMAKE_OSX_DEPLOYMENT_TARGET 10.9)
-endif()
-
 project(rclone-browser)
 FIND_PACKAGE(Qt5Core REQUIRED)
 FIND_PACKAGE(Qt5Gui REQUIRED)
@@ -90,6 +86,8 @@ if(WIN32)
 elseif(APPLE)
   set(OTHER ${OTHER} osx_helper.h)
   set(SOURCE ${SOURCE} osx_helper.mm)
+  # 保留旧版 macOS API 的弃用提示，避免被全局 -Werror 升为错误。
+  set_source_files_properties(osx_helper.mm PROPERTIES COMPILE_FLAGS "-Wno-error=deprecated-declarations")
 endif()
 
 set(QRC resources.qrc)
