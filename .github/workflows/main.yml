@@ -48,6 +48,25 @@ jobs:
         run: |
           scripts\release_windows.cmd ${{ matrix.arch }}
 
+      - name: Verify installed Windows application
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter *.exe -File | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP 'RcloneBrowserTest'
+          $setup = Start-Process $installer.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          foreach ($file in 'Qt5Core.dll','Qt5Gui.dll','Qt5Network.dll','Qt5Widgets.dll','Qt5WinExtras.dll','platforms/qwindows.dll') {
+            if (!(Test-Path (Join-Path $dir $file))) { throw "Missing $file" }
+          }
+          $app = Start-Process (Join-Path $dir 'RcloneBrowser.exe') -WorkingDirectory $dir -PassThru
+          try {
+            if ($app.WaitForExit(8000)) { throw "Startup failed: $($app.ExitCode)" }
+            $app.Refresh()
+            if (!$app.MainWindowHandle.ToInt64()) { throw 'No application window' }
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:

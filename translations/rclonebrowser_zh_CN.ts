@@ -2,6 +2,33 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
     <context>
+        <name>ItemModel</name>
+        <message>
+            <source>Name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <source>Size</source>
+            <translation>大小</translation>
+        </message>
+        <message>
+            <source>Modified</source>
+            <translation>修改时间</translation>
+        </message>
+        <message>
+            <source>Storage class</source>
+            <translation>存储类型</translation>
+        </message>
+        <message>
+            <source>Expected a listing array</source>
+            <translation>目录列表格式异常</translation>
+        </message>
+        <message>
+            <source>Loading failed: %1</source>
+            <translation>加载失败：%1</translation>
+        </message>
+    </context>
+    <context>
         <name>ExportDialog</name>
         <message>
             <location filename="../src/export_dialog.ui" line="42" />
@@ -145,6 +172,18 @@
     </context>
     <context>
         <name>MainWindow</name>
+        <message>
+            <source>Remote storage</source>
+            <translation>远程存储</translation>
+        </message>
+        <message>
+            <source>Search by name or type</source>
+            <translation>搜索名称或存储类型</translation>
+        </message>
+        <message>
+            <source>No matches</source>
+            <translation>无匹配结果</translation>
+        </message>
         <message>
             <location filename="../src/main_window.ui" line="14" />
             <source>Rclone Browser</source>
@@ -764,6 +803,18 @@ Please select the rclone executable instead.</source>
     </context>
     <context>
         <name>RemoteWidget</name>
+        <message>
+            <source>More…</source>
+            <translation>更多操作…</translation>
+        </message>
+        <message>
+            <source>Load folder metadata</source>
+            <translation>读取目录元数据</translation>
+        </message>
+        <message>
+            <source>Fast listing uses server time. Read original times and storage classes for this folder.</source>
+            <translation>快速浏览显示服务端时间。点击读取当前目录内各对象的原始修改时间和存储类型。</translation>
+        </message>
         <message>
             <location filename="../src/remote_widget.ui" line="14" />
             <source>Form</source>

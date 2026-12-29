@@ -1,5 +1,4 @@
 #include "icon_cache.h"
-#include "item_model.h"
 #if defined(Q_OS_MACOS)
 #include "osx_helper.h"
 #endif
@@ -24,8 +23,8 @@ IconCache::~IconCache() {
 #endif
 }
 
-void IconCache::getIcon(Item *item, const QPersistentModelIndex &parent) {
-  QString ext = QFileInfo(item->name).suffix();
+void IconCache::getIcon(const QString &name) {
+  QString ext = QFileInfo(name).suffix();
   QIcon icon;
   auto it = mIcons.find(ext);
   if (it == mIcons.end()) {
@@ -42,7 +41,7 @@ void IconCache::getIcon(Item *item, const QPersistentModelIndex &parent) {
     icon = osxGetIcon(ext.toUtf8().constData());
 #else
     QMimeType mime = mMimeDatabase.mimeTypeForFile(
-        item->name, QMimeDatabase::MatchExtension);
+        name, QMimeDatabase::MatchExtension);
     if (mime.isValid()) {
       icon = QIcon::fromTheme(mime.iconName());
     }
@@ -55,5 +54,5 @@ void IconCache::getIcon(Item *item, const QPersistentModelIndex &parent) {
     icon = it.value();
   }
 
-  emit iconReady(item, parent, icon);
+  emit iconReady(ext, icon);
 }

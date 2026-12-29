@@ -7,7 +7,7 @@ struct Item {
 
   ~Item() {
     for (auto child : childs) {
-      if (child->isLoading() || state == LoadingIcon) {
+      if (child->isLoading()) {
         child->isDeleted = true;
       } else {
         delete child;
@@ -15,7 +15,7 @@ struct Item {
     }
   }
 
-  bool isLoading() const { return state == Loading1 || state == Loading2; }
+  bool isLoading() const { return state == Loading; }
 
   int num() const {
     Q_ASSERT(parent);
@@ -24,10 +24,11 @@ struct Item {
 
   Item *parent = nullptr;
 
-  enum State { Unknown, Loading1, Loading2, Ready, Special, LoadingIcon };
+  enum State { Unknown, Loading, Ready, Special };
 
   State state = Unknown;
   bool isFolder = false;
+  bool details = false;
   bool isDeleted = false;
   QString name;
   QDir path;
@@ -49,7 +50,8 @@ public:
 
   const QDir &path(const QModelIndex &index) const;
   bool isLoading(const QModelIndex &index) const;
-  void refresh(const QModelIndex &index);
+  void setFastS3(bool enabled) { mFastS3 = enabled; }
+  void refresh(const QModelIndex &index, bool details = false);
   void rename(const QModelIndex &index, const QString &name);
   bool isTopLevel(const QModelIndex &index) const;
   bool isFolder(const QModelIndex &index) const;
@@ -77,7 +79,8 @@ public:
                     int column, const QModelIndex &parent) override;
 
 signals:
-  void getIcon(Item *item, const QPersistentModelIndex &index);
+  void getIcon(const QString &name);
+  void iconsChanged();
   void drop(const QDir &path, const QModelIndex &parent);
 
 private:
@@ -96,14 +99,16 @@ private:
 
   QFont mFixedFont;
 
-  int mSortColumn;
-  Qt::SortOrder mSortOrder;
+  QCollator mCollator;
+  int mSortColumn = 0;
+  Qt::SortOrder mSortOrder = Qt::AscendingOrder;
+  bool mSorted = false;
 
-  QRegExp mRegExpFolder;
+  bool mFastS3 = false;
 
   Item *get(const QModelIndex &index) const;
-  void load(const QPersistentModelIndex &parentIndex, Item *parent);
+  void load(const QPersistentModelIndex &parentIndex, Item *parent, bool details = false);
 
-  void sortRecursive(Item *item, const ItemSorter &sorter);
-  void sort(const QModelIndex &parent, Item *item);
+  void sortRecursive(Item *item, const ItemSorter &sorter, bool reverse);
+  void sort(const QModelIndex &parent, Item *item, bool reverse = false);
 };

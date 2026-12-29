@@ -2,8 +2,6 @@
 
 #include "pch.h"
 
-struct Item;
-
 class IconCache : public QObject {
   Q_OBJECT
 public:
@@ -11,11 +9,10 @@ public:
   ~IconCache();
 
 public slots:
-  void getIcon(Item *item, const QPersistentModelIndex &parent);
+  void getIcon(const QString &name);
 
 signals:
-  void iconReady(Item *item, const QPersistentModelIndex &parent,
-                 const QIcon &icon);
+  void iconReady(const QString &extension, const QIcon &icon);
 
 private:
   QThread mThread;

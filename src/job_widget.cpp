@@ -18,6 +18,7 @@ JobWidget::JobWidget(QProcess *process, const QString &info,
   ui.details->setVisible(false);
 
   ui.output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  ui.output->setMaximumBlockCount(10000);
   ui.output->setVisible(false);
 
   QObject::connect(
@@ -77,13 +78,10 @@ JobWidget::JobWidget(QProcess *process, const QString &info,
     QRegExp rxProgress2(
         R"(\*([^:]+):\s*([^%]+)% \/[a-zA-z0-9.]+, [a-zA-z0-9.]+\/s, (\w+)$)"); // Starting with rclone 1.39
 
+    QStringList lines;
     while (mProcess->canReadLine()) {
       QString line = mProcess->readLine().trimmed();
-      if (++mLines == 10000) {
-        ui.output->clear();
-        mLines = 1;
-      }
-      ui.output->appendPlainText(line);
+      lines.append(line);
 
       if (line.isEmpty()) {
         for (auto it = mActive.begin(), eit = mActive.end(); it != eit;
@@ -197,6 +195,9 @@ JobWidget::JobWidget(QProcess *process, const QString &info,
 
         mUpdated.insert(label);
       }
+    }
+    if (!lines.isEmpty()) {
+      ui.output->appendPlainText(lines.join('\n'));
     }
   });
 

@@ -18,6 +18,51 @@ const char kRcloneBrowserLatestReleaseApi[] =
 const char kRcloneBrowserLatestReleasePage[] =
     "https://github.com/xrp001/RcloneBrowser/releases/latest";
 
+class RemoteDelegate : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+
+  QSize sizeHint(const QStyleOptionViewItem &option,
+                 const QModelIndex &index) const override {
+    const auto size = QStyledItemDelegate::sizeHint(option, index);
+    return QSize(0, qMax(size.height(), option.fontMetrics.height() * 3));
+  }
+
+  void paint(QPainter *painter, const QStyleOptionViewItem &option,
+             const QModelIndex &index) const override {
+    QStyleOptionViewItem row(option);
+    initStyleOption(&row, index);
+    const QString type = index.data(Qt::ToolTipRole).toString().toUpper();
+    const auto &palette = row.palette;
+    const bool selected = row.state & QStyle::State_Selected;
+    const QRect rect = row.rect.adjusted(3, 2, -3, -2);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    if (selected || (row.state & QStyle::State_MouseOver)) {
+      painter->setBrush(selected ? palette.highlight() : palette.alternateBase());
+      painter->drawRoundedRect(rect, 7, 7);
+    }
+    const int side = qMin(rect.height() - 8, row.decorationSize.width());
+    row.icon.paint(painter, rect.left() + 12, rect.center().y() - side / 2, side, side);
+    const int width = qMin(rect.width() / 3, row.fontMetrics.boundingRect(type).width() + 20);
+    QRect tag = rect.adjusted(rect.width() - width - 14, 0, -14, 0);
+    tag.setHeight(row.fontMetrics.height() + 6);
+    tag.moveCenter(QPoint(tag.center().x(), rect.center().y()));
+    painter->setBrush(selected ? palette.base() : palette.alternateBase());
+    painter->drawRoundedRect(tag, 5, 5);
+    painter->setPen(palette.link().color());
+    painter->drawText(tag, Qt::AlignCenter, row.fontMetrics.elidedText(type, Qt::ElideRight, width - 8));
+    const auto name = rect.adjusted(side + 26, 0, -width - 28, 0);
+    row.font.setWeight(QFont::DemiBold);
+    painter->setFont(row.font);
+    painter->setPen(selected ? palette.highlightedText().color() : palette.text().color());
+    painter->drawText(name, Qt::AlignVCenter | Qt::AlignLeft,
+                      QFontMetrics(row.font).elidedText(row.text, Qt::ElideMiddle, name.width()));
+    painter->restore();
+  }
+};
+
 void ApplyTheme(const QString &theme) {
   qApp->setStyle(QStyleFactory::create("Fusion"));
 
@@ -75,7 +120,7 @@ void ApplyTheme(const QString &theme) {
     palette.setColor(QPalette::Text, QColor(232, 239, 248));
     palette.setColor(QPalette::Button, QColor(31, 45, 64));
     palette.setColor(QPalette::ButtonText, QColor(232, 239, 248));
-    palette.setColor(QPalette::Highlight, QColor(68, 137, 196));
+    palette.setColor(QPalette::Highlight, QColor(42, 110, 168));
     palette.setColor(QPalette::HighlightedText, Qt::white);
     palette.setColor(QPalette::Link, QColor(111, 181, 237));
     palette.setColor(QPalette::Light, QColor(58, 78, 103));
@@ -90,7 +135,7 @@ void ApplyTheme(const QString &theme) {
     palette.setColor(QPalette::Text, QColor(35, 43, 52));
     palette.setColor(QPalette::Button, QColor(248, 250, 252));
     palette.setColor(QPalette::ButtonText, QColor(35, 43, 52));
-    palette.setColor(QPalette::Highlight, QColor(53, 126, 174));
+    palette.setColor(QPalette::Highlight, QColor(38, 110, 157));
     palette.setColor(QPalette::HighlightedText, Qt::white);
     palette.setColor(QPalette::Link, QColor(32, 105, 160));
     palette.setColor(QPalette::Light, QColor(255, 255, 255));
@@ -104,8 +149,12 @@ void ApplyTheme(const QString &theme) {
   palette.setColor(QPalette::BrightText, QColor(218, 72, 72));
   palette.setColor(QPalette::Disabled, QPalette::Text,
                    palette.color(QPalette::Mid));
+  const QColor text = palette.color(QPalette::ButtonText);
+  const QColor panel = palette.color(QPalette::Window);
   palette.setColor(QPalette::Disabled, QPalette::ButtonText,
-                   palette.color(QPalette::Mid));
+                   QColor((text.red() + panel.red()) / 2,
+                          (text.green() + panel.green()) / 2,
+                          (text.blue() + panel.blue()) / 2));
   qApp->setPalette(palette);
 
   qApp->setStyleSheet(R"(
@@ -209,27 +258,23 @@ void ApplyTheme(const QString &theme) {
       border-bottom: 1px solid palette(mid);
       padding: 5px 7px;
     }
-    QTabWidget::pane {
-      background-color: palette(base);
-      border: 1px solid palette(mid);
-      border-radius: 5px;
-      top: -1px;
-    }
+    QTabWidget::pane { border: none; background: palette(window); }
     QTabBar::tab {
-      background-color: palette(midlight);
+      padding: 10px 17px;
       color: palette(window-text);
-      border: 1px solid palette(mid);
-      border-bottom: 0;
-      border-top-left-radius: 5px;
-      border-top-right-radius: 5px;
-      padding: 6px 11px;
-      margin-right: 2px;
+      background: transparent;
+      border-bottom: 3px solid transparent;
     }
-    QTabBar::tab:hover { background-color: palette(button); }
+    QTabBar::tab:hover { background: palette(alternate-base); }
     QTabBar::tab:selected {
-      background-color: palette(base);
       color: palette(link);
+      border-bottom-color: palette(highlight);
+      font-weight: bold;
     }
+    QLabel#remoteHeading { font-size: 20px; font-weight: bold; }
+    QLineEdit#remoteFilter { padding: 7px 12px; border-radius: 8px; }
+    QPushButton#config, QPushButton#refresh, QPushButton#open,
+    QPushButton#metadata { padding: 7px 14px; border-radius: 7px; }
     QGroupBox {
       border: 1px solid palette(mid);
       border-radius: 6px;
@@ -244,6 +289,57 @@ void ApplyTheme(const QString &theme) {
     }
     QCheckBox, QRadioButton { spacing: 6px; }
     QCheckBox::indicator, QRadioButton::indicator { width: 15px; height: 15px; }
+    QListWidget#remotes, QTreeView#tree {
+      padding: 5px;
+      border-radius: 9px;
+      border: 1px solid palette(midlight);
+    }
+    QTreeView#tree::item:selected {
+      background: palette(highlight);
+      color: palette(highlighted-text);
+    }
+    QPushButton#open { min-width: 84px; padding: 6px 12px; }
+    QTreeView#tree::item { padding: 7px 10px; }
+    QStatusBar { padding: 2px 8px; }
+    QTreeView#tree::item:hover:!selected, QListWidget#remotes::item:hover:!selected {
+      background: palette(alternate-base);
+    }
+    QTreeView#tree QHeaderView::section {
+      padding: 7px 8px;
+      background: palette(window);
+      border: none;
+      border-bottom: 1px solid palette(mid);
+      font-weight: bold;
+    }
+    QLineEdit#path {
+      background: palette(alternate-base);
+      padding: 6px 9px;
+      border: 1px solid palette(mid);
+    }
+    QWidget#buttons QToolButton {
+      padding: 7px 10px;
+      border-radius: 7px;
+      background: palette(base);
+      border: 1px solid palette(midlight);
+    }
+    QWidget#buttons QToolButton:disabled { color: palette(mid); background: palette(window); }
+    QWidget#buttons QToolButton#moreActions::menu-indicator { image: none; }
+    QMenu::separator { height: 1px; background: palette(midlight); margin: 4px 8px; }
+    QWidget#buttons QToolButton:hover, QWidget#buttons QToolButton:focus {
+      background: palette(alternate-base);
+      border-color: palette(highlight);
+    }
+    QWidget#buttons QToolButton:pressed, QWidget#buttons QToolButton:open,
+    QPushButton#open:enabled, QToolButton#buttonUpload:enabled {
+      background: palette(highlight);
+      color: palette(highlighted-text);
+      border-color: palette(highlight);
+      font-weight: bold;
+    }
+    QPushButton#open:enabled:hover, QToolButton#buttonUpload:enabled:hover,
+    QPushButton#open:focus, QToolButton#buttonUpload:focus {
+      border-color: palette(text);
+    }
     QProgressBar {
       background-color: palette(midlight);
       color: palette(text);
@@ -285,6 +381,48 @@ void ApplyTheme(const QString &theme) {
 } // namespace
 MainWindow::MainWindow() {
   ui.setupUi(this);
+  ui.verticalLayout->setContentsMargins(18, 14, 18, 12);
+  ui.verticalLayout->setSpacing(12);
+  ui.remotes->setItemDelegate(new RemoteDelegate(ui.remotes));
+  ui.remotes->setUniformItemSizes(true);
+  ui.remotes->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+  ui.remotes->setMouseTracking(true);
+  auto heading = new QLabel(tr("Remote storage"), this);
+  heading->setObjectName("remoteHeading");
+  auto filter = new QLineEdit(this);
+  filter->setObjectName("remoteFilter");
+  filter->setClearButtonEnabled(true);
+  filter->setPlaceholderText(tr("Search by name or type"));
+  filter->setMaximumWidth(340);
+  auto top = new QHBoxLayout();
+  top->addWidget(heading);
+  top->addStretch();
+  top->addWidget(filter, 1);
+  ui.verticalLayout->insertLayout(0, top);
+  auto applyFilter = [=]() {
+    const auto query = filter->text().trimmed();
+    QListWidgetItem *first = nullptr;
+    for (int i = 0; i < ui.remotes->count(); ++i) {
+      auto item = ui.remotes->item(i);
+      const bool matches = item->text().contains(query, Qt::CaseInsensitive) ||
+                           item->toolTip().contains(query, Qt::CaseInsensitive);
+      item->setHidden(!matches);
+      if (!first && matches) {
+        first = item;
+      }
+    }
+    if (!ui.remotes->currentItem() || ui.remotes->currentItem()->isHidden()) {
+      ui.remotes->setCurrentItem(first);
+    }
+    heading->setText(first || query.isEmpty() ? tr("Remote storage") : tr("No matches"));
+  };
+  connect(filter, &QLineEdit::textChanged, this, applyFilter);
+  connect(filter, &QLineEdit::returnPressed, ui.open, &QPushButton::click);
+  auto filterTimer = new QTimer(this);
+  filterTimer->setSingleShot(true);
+  connect(filterTimer, &QTimer::timeout, this, applyFilter);
+  connect(ui.remotes->model(), &QAbstractItemModel::rowsInserted, this,
+          [=]() { filterTimer->start(0); });
 
   if (IsPortableMode()) {
     this->setWindowTitle("Rclone Browser - portable mode");
@@ -491,7 +629,10 @@ MainWindow::MainWindow() {
                    &MainWindow::rcloneListRemotes);
 
   QObject::connect(ui.open, &QPushButton::clicked, this, [=]() {
-    auto item = ui.remotes->selectedItems().front();
+    auto item = ui.remotes->currentItem();
+    if (!item || item->isHidden()) {
+      return;
+    }
     QString type = item->data(Qt::UserRole).toString();
     QString name = item->text();
     bool isLocal = type == "local";
@@ -614,7 +755,8 @@ MainWindow::MainWindow() {
   mSystemTray.setContextMenu(trayMenu);
 
   mStatusMessage = new QLabel();
-  ui.statusBar->addWidget(mStatusMessage);
+  mStatusMessage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  ui.statusBar->addWidget(mStatusMessage, 1);
   ui.statusBar->setStyleSheet("QStatusBar::item { border: 0; }");
 
   mUpdateTimeout.setSingleShot(true);
@@ -762,7 +904,8 @@ void MainWindow::rcloneGetVersion() {
          }
 #endif
 #endif
-
+          mStatusMessage->setToolTip(mStatusMessage->text());
+          mStatusMessage->setText(rclone_info1);
           rcloneListRemotes();
         } else {
           if (p->error() != QProcess::FailedToStart) {

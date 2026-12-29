@@ -113,6 +113,9 @@ RemoteWidget::RemoteWidget(IconCache *iconCache, const QString &remote,
                            const QString &remoteType, QWidget *parent)
     : QWidget(parent), mRemoteType(remoteType) {
   ui.setupUi(this);
+  ui.horizontalLayout->setContentsMargins(14, 12, 14, 8);
+  ui.verticalLayout->setSpacing(10);
+  ui.horizontalLayout_2->setHorizontalSpacing(6);
 
 QString root = isLocal ? "/" : QString();
 
@@ -142,7 +145,6 @@ QString root = isLocal ? "/" : QString();
   ui.stream->setIcon(style->standardIcon(QStyle::SP_MediaPlay));
   ui.upload->setIcon(style->standardIcon(QStyle::SP_ArrowUp));
   ui.download->setIcon(style->standardIcon(QStyle::SP_ArrowDown));
-  ui.download->setIcon(style->standardIcon(QStyle::SP_ArrowDown));
   ui.getSize->setIcon(style->standardIcon(QStyle::SP_FileDialogInfoView));
   ui.getTree->setIcon(style->standardIcon(QStyle::SP_FileDialogListView));
   ui.export_->setIcon(style->standardIcon(QStyle::SP_FileDialogDetailedView));
@@ -162,11 +164,6 @@ QString root = isLocal ? "/" : QString();
   ui.buttonTree->setDefaultAction(ui.getTree);
   ui.buttonLink->setDefaultAction(ui.link);
   ui.buttonHead->setDefaultAction(ui.head);
-  QToolButton *buttonTags = new QToolButton(ui.buttons);
-  buttonTags->setObjectName("buttonTags");
-  buttonTags->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  buttonTags->setDefaultAction(ui.tags);
-  // Tags button will be placed correctly in arrangeButtons() method
   ui.buttonSize->setDefaultAction(ui.getSize);
   ui.buttonExport->setDefaultAction(ui.export_);
 
@@ -174,7 +171,63 @@ QString root = isLocal ? "/" : QString();
   ui.tree->header()->setSectionsMovable(false);
 
   ItemModel *model = new ItemModel(iconCache, remote, this);
+  const bool s3 = remoteType.startsWith("s3", Qt::CaseInsensitive);
+  auto more = new QToolButton(ui.buttons);
+  more->setObjectName("moreActions");
+  more->setText(tr("More…"));
+  more->setPopupMode(QToolButton::InstantPopup);
+  auto menu = new QMenu(more);
+  more->setMenu(menu);
+  for (auto button : {ui.buttonRename, ui.buttonMove, ui.buttonPurge,
+                      ui.buttonMount, ui.buttonStream, ui.buttonSize,
+                      ui.buttonTree, ui.buttonLink, ui.buttonExport}) {
+    button->hide();
+  }
+  menu->addActions({ui.rename, ui.move, ui.link});
+  menu->addSeparator();
+  menu->addActions({ui.getSize, ui.getTree, ui.export_});
+  menu->addSeparator();
+  menu->addActions({ui.mount, ui.stream});
+  menu->addSeparator();
+  menu->addAction(ui.purge);
+  addActions({ui.rename, ui.purge});
+  ui.rename->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+  ui.purge->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+  model->setFastS3(s3);
   ui.tree->setModel(model);
+  ui.tree->header()->setResizeContentsPrecision(64);
+  ui.tree->setIndentation(20);
+  ui.path->setPlaceholderText(remote + ":/");
+  connect(model, &ItemModel::iconsChanged, ui.tree->viewport(),
+          QOverload<>::of(&QWidget::update));
+  if (s3) {
+    auto tags = new QToolButton(ui.buttons);
+    tags->setObjectName("buttonTags");
+    tags->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    tags->setDefaultAction(ui.tags);
+    auto details = new QPushButton(tr("Load folder metadata"), this);
+    details->setObjectName("metadata");
+    details->setToolTip(tr("Fast listing uses server time. Read original times "
+                           "and storage classes for this folder."));
+    connect(ui.tree->selectionModel(), &QItemSelectionModel::selectionChanged,
+            details, [=]() { details->setEnabled(ui.tree->selectionModel()->hasSelection()); });
+    auto pathRow = new QHBoxLayout();
+    ui.verticalLayout->removeWidget(ui.path);
+    pathRow->addWidget(ui.path, 1);
+    pathRow->addWidget(details);
+    ui.verticalLayout->insertLayout(1, pathRow);
+    connect(details, &QPushButton::clicked, this, [=]() {
+      const auto rows = ui.tree->selectionModel()->selectedRows();
+      if (!rows.isEmpty()) {
+        const auto folder = model->isFolder(rows.first())
+                                ? rows.first() : rows.first().parent();
+        model->refresh(folder, true);
+        ui.tree->expand(folder);
+      }
+    });
+  } else {
+    ui.buttonHead->hide();
+  }
   QTimer::singleShot(0, ui.tree, SLOT(setFocus()));
 
   QObject::connect(model, &QAbstractItemModel::layoutChanged, this, [=]() {
@@ -962,18 +1015,12 @@ void RemoteWidget::resizeEvent(QResizeEvent *event) {
 
 void RemoteWidget::arrangeButtons() {
   QList<QWidget *> buttons;
-  buttons << ui.buttonRefresh << ui.buttonMkdir << ui.buttonRename
-          << ui.buttonMove << ui.buttonPurge << ui.buttonMount
-          << ui.buttonStream << ui.buttonUpload << ui.buttonDownload
-          << ui.buttonSize << ui.buttonTree << ui.buttonLink << ui.buttonHead
-          << ui.buttonExport;
-
-  for (QWidget *child : ui.buttons->findChildren<QWidget *>()) {
-    if (child->objectName() == "buttonTags") {
-      buttons.insert(buttons.indexOf(ui.buttonExport), child);
-      break;
-    }
+  buttons << ui.buttonUpload << ui.buttonDownload << ui.buttonMkdir
+          << ui.buttonRefresh << ui.buttonHead;
+  if (auto tags = ui.buttons->findChild<QToolButton *>("buttonTags")) {
+    buttons << tags;
   }
+  buttons << ui.buttons->findChild<QToolButton *>("moreActions");
 
   QGridLayout *layout = ui.horizontalLayout_2;
   while (layout->count() > 0) {

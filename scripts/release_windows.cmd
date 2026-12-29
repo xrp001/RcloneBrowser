@@ -251,9 +251,17 @@ if errorlevel 1 goto :fail
 copy "%BUILD%\RcloneBrowser.exe" "%TARGET%"
 if errorlevel 1 goto :fail
 
-windeployqt.exe --no-translations --no-angle --no-compiler-runtime --no-svg "%TARGET%\RcloneBrowser.exe"
+"%QT%\bin\windeployqt.exe" --release --no-translations --no-angle --no-compiler-runtime --no-svg "%TARGET%\RcloneBrowser.exe"
 if errorlevel 1 goto :fail
 if exist "%TARGET%\imageformats" rd /s /q "%TARGET%\imageformats"
+
+rem Reject incomplete or debug-only Qt deployments before creating either package.
+for %%F in (Qt5Core.dll Qt5Gui.dll Qt5Widgets.dll Qt5Network.dll Qt5WinExtras.dll platforms\qwindows.dll) do (
+  if not exist "%TARGET%\%%F" (
+    echo ERROR: Missing Qt Release dependency: %%F
+    goto :fail
+  )
+)
 
 rem include all MSVCruntime dlls
 copy "%VCToolsRedistDir%\%ARCH%\%VCTOOLS_CRT%\msvcp140.dll" "%TARGET%\"

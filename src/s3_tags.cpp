@@ -12,6 +12,7 @@ struct S3RemoteConfig {
   QString endpoint;
   QString accessKeyId;
   QString secretAccessKey;
+  QString sessionToken;
 };
 
 struct S3RequestResult {
@@ -20,17 +21,6 @@ struct S3RequestResult {
   QByteArray body;
 };
 
-QString TrimSlashes(const QString &value) {
-  QString result = value.trimmed();
-  while (result.startsWith('/')) {
-    result.remove(0, 1);
-  }
-  while (result.endsWith('/')) {
-    result.chop(1);
-  }
-  return result;
-}
-
 QString UrlEncodePathSegment(const QString &value) {
   QByteArray encoded = QUrl::toPercentEncoding(value, QByteArray(),
                                                QByteArray("~"));
@@ -38,47 +28,8 @@ QString UrlEncodePathSegment(const QString &value) {
 }
 
 QString BuildCanonicalUri(const QString &bucket, const QString &key) {
-  QStringList parts;
-  parts << bucket;
-  
-  // IMPORTANT: Handle literal '%' characters properly
-  // S3 object keys can contain '%' as literal character (not part of URL encoding)
-  // Only skip encoding if we find VALID %XX hex encoding patterns
-  // If '%' is NOT followed by two hex digits, it is a literal and MUST be encoded to %25
-#if QT_VERSION < QT_VERSION_CHECK(5, 14, 0)
-  const QStringList pathParts = key.split('/', QString::SkipEmptyParts);
-#else
-  const QStringList pathParts = key.split('/', Qt::SkipEmptyParts);
-#endif
-  for (const auto &part : pathParts) {
-    bool hasOnlyValidEncoding = true;
-    int i = 0;
-    while (i < part.length()) {
-      if (part[i] == '%') {
-        // Check if this is a valid %XX encoding pattern
-        if (i + 2 >= part.length() 
-            || !part[i+1].isLetterOrNumber() 
-            || !part[i+2].isLetterOrNumber()) {
-          // Invalid encoding pattern, this is literal % character
-          hasOnlyValidEncoding = false;
-          break;
-        }
-        i += 3;
-      } else {
-        i += 1;
-      }
-    }
-    
-    if (hasOnlyValidEncoding && part.contains('%')) {
-      // All % characters are part of valid URL encoding, use as-is
-      parts << part;
-    } else {
-      // Contains literal % or no encoding at all, encode entire segment properly
-      parts << UrlEncodePathSegment(part);
-    }
-  }
-
-  return "/" + parts.join('/');
+  return "/" + UrlEncodePathSegment(bucket) + "/" +
+         QString::fromLatin1(QUrl::toPercentEncoding(key, "/"));
 }
 
 QByteArray HmacSha256(const QByteArray &key, const QByteArray &data) {
@@ -151,6 +102,7 @@ S3RemoteConfig LoadS3RemoteConfig(const QString &remoteName) {
   result.endpoint = GetIniValue(remote, "endpoint");
   result.accessKeyId = GetIniValue(remote, "access_key_id");
   result.secretAccessKey = GetIniValue(remote, "secret_access_key");
+  result.sessionToken = GetIniValue(remote, "session_token");
 
   if (result.accessKeyId.isEmpty() || result.secretAccessKey.isEmpty()) {
     result.error =
@@ -185,7 +137,10 @@ S3RemoteConfig LoadS3RemoteConfig(const QString &remoteName) {
 
 bool SplitBucketAndKey(const QString &objectPath, QString *bucket, QString *key,
                        QString *error) {
-  QString path = TrimSlashes(objectPath);
+  QString path = objectPath;
+  if (path.startsWith('/')) {
+    path.remove(0, 1);
+  }
   if (path.isEmpty()) {
     *error = "Object path is empty.";
     return false;
@@ -247,6 +202,11 @@ S3RequestResult SendS3TaggingRequest(const QString &method,
   QUrl url = endpoint;
   // CRITICAL: Use StrictMode to prevent QUrl from automatically decoding % characters!
   // QUrl by default decodes path components which destroys object keys that contain literal %
+  QString prefix = endpoint.path(QUrl::FullyEncoded);
+  if (prefix.endsWith('/')) {
+    prefix.chop(1);
+  }
+  canonicalUri.prepend(prefix);
   url.setPath(canonicalUri, QUrl::StrictMode);
   url.setQuery("tagging", QUrl::StrictMode);
 
@@ -271,11 +231,23 @@ S3RequestResult SendS3TaggingRequest(const QString &method,
   QByteArray payloadHash = HexSha256(payload);
 
   QMap<QString, QString> headers;
-  headers.insert("host", url.host());
+  QString host = url.host();
+  if (host.contains(':')) {
+    host = "[" + host + "]";
+  }
+  if (url.port() != -1) {
+    host += ":" + QString::number(url.port());
+  }
+  headers.insert("host", host);
+  if (!config.sessionToken.isEmpty()) {
+    headers.insert("x-amz-security-token", config.sessionToken);
+  }
   headers.insert("x-amz-content-sha256", QString::fromLatin1(payloadHash));
   headers.insert("x-amz-date", amzDate);
   if (method == "PUT") {
     headers.insert("content-type", "application/xml");
+    headers.insert("content-md5", QString::fromLatin1(
+        QCryptographicHash::hash(payload, QCryptographicHash::Md5).toBase64()));
   }
 
   QString canonicalRequest =
@@ -304,7 +276,9 @@ S3RequestResult SendS3TaggingRequest(const QString &method,
           .arg(QString::fromLatin1(signature));
 
   QNetworkRequest request(url);
-  request.setRawHeader("Host", url.host().toUtf8());
+  for (auto it = headers.constBegin(); it != headers.constEnd(); ++it) {
+    request.setRawHeader(it.key().toUtf8(), it.value().toUtf8());
+  }
   request.setRawHeader("x-amz-date", amzDate.toUtf8());
   request.setRawHeader("x-amz-content-sha256", payloadHash);
   request.setRawHeader("Authorization", authorization.toUtf8());
@@ -322,6 +296,10 @@ S3RequestResult SendS3TaggingRequest(const QString &method,
 
   QEventLoop loop;
   QObject::connect(reply, SIGNAL(finished()), &loop, SLOT(quit()));
+  QTimer timeout;
+  timeout.setSingleShot(true);
+  QObject::connect(&timeout, &QTimer::timeout, reply, &QNetworkReply::abort);
+  timeout.start(30000);
   loop.exec();
 
   result.body = reply->readAll();
