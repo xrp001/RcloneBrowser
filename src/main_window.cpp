@@ -39,8 +39,8 @@ public:
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
-    if (selected || (row.state & QStyle::State_MouseOver)) {
-      painter->setBrush(selected ? palette.highlight() : palette.alternateBase());
+    if (selected) {
+      painter->setBrush(palette.highlight());
       painter->drawRoundedRect(rect, 7, 7);
     }
     const int side = qMin(rect.height() - 8, row.decorationSize.width());
@@ -242,7 +242,7 @@ void ApplyTheme(const QString &theme) {
       outline: 0;
     }
     QTreeView::item, QListView::item, QTableView::item { padding: 3px; }
-    QTreeView::item:hover, QListView::item:hover, QTableView::item:hover {
+    QListView::item:hover, QTableView::item:hover {
       background-color: palette(midlight);
     }
     QTreeView::item:selected, QListView::item:selected,
@@ -301,9 +301,6 @@ void ApplyTheme(const QString &theme) {
     QPushButton#open { min-width: 84px; padding: 6px 12px; }
     QTreeView#tree::item { padding: 7px 10px; }
     QStatusBar { padding: 2px 8px; }
-    QTreeView#tree::item:hover:!selected, QListWidget#remotes::item:hover:!selected {
-      background: palette(alternate-base);
-    }
     QTreeView#tree QHeaderView::section {
       padding: 7px 8px;
       background: palette(window);
@@ -386,7 +383,7 @@ MainWindow::MainWindow() {
   ui.remotes->setItemDelegate(new RemoteDelegate(ui.remotes));
   ui.remotes->setUniformItemSizes(true);
   ui.remotes->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-  ui.remotes->setMouseTracking(true);
+  ui.remotes->viewport()->setAttribute(Qt::WA_Hover, false);
   auto heading = new QLabel(tr("Remote storage"), this);
   heading->setObjectName("remoteHeading");
   auto filter = new QLineEdit(this);
@@ -651,8 +648,12 @@ MainWindow::MainWindow() {
     ui.tabs->setCurrentIndex(index);
   });
 
-  QObject::connect(ui.tabs, &QTabWidget::tabCloseRequested, ui.tabs,
-                   &QTabWidget::removeTab);
+  connect(ui.tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
+    if (auto remote = qobject_cast<RemoteWidget *>(ui.tabs->widget(index))) {
+      ui.tabs->removeTab(index);
+      remote->deleteLater();
+    }
+  });
 
   QObject::connect(ui.tasksListWidget, &QListWidget::currentItemChanged, this,
                    [=](QListWidgetItem *current) {

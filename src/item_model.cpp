@@ -5,17 +5,6 @@
 #include <cmath>
 
 namespace {
-static void advanceSpinner(QString &text) {
-  int spinnerPos = (int)((size_t)text.length() - 2);
-  QChar current = text[spinnerPos];
-  static const QChar spinner[] = {'-', '\\', '|', '/'};
-  size_t spinnerCount = sizeof(spinner) / sizeof(*spinner);
-  const QChar *found = std::find(spinner, spinner + spinnerCount, current);
-  size_t idx = found - spinner;
-  size_t next = idx == spinnerCount - 1 ? 0 : idx + 1;
-  text[spinnerPos] = spinner[next];
-}
-
 QString getNiceSize(quint64 size) {
   static const char *units[] = {"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
   int unit = 0;
@@ -118,7 +107,16 @@ ItemModel::ItemModel(IconCache *icons, const QString &remote, QObject *parent)
                    });
 }
 
-ItemModel::~ItemModel() { delete mRoot; }
+ItemModel::~ItemModel() {
+  for (auto process : findChildren<QProcess *>(QString(), Qt::FindDirectChildrenOnly)) {
+    if (process->state() != QProcess::NotRunning) {
+      process->disconnect(this);
+      process->kill();
+      process->waitForFinished(1000);
+    }
+  }
+  delete mRoot;
+}
 
 const QDir &ItemModel::path(const QModelIndex &index) const {
   return get(index)->path;
@@ -322,12 +320,7 @@ bool ItemModel::removeRows(int row, int count, const QModelIndex &parent) {
   emit beginRemoveRows(parent, row, row + count - 1);
 
   for (int i = row; i < row + count; i++) {
-    Item *node = item->childs.at(i);
-    if (node->isLoading()) {
-      node->isDeleted = true;
-    } else {
-      delete node;
-    }
+    delete item->childs.at(i);
   }
   item->childs.remove(row, count);
 
@@ -398,27 +391,16 @@ void ItemModel::load(const QPersistentModelIndex &parentIndex, Item *parent,
 
   Item *loading = new Item();
   loading->state = Item::Special;
-  loading->name = "... loading [-]";
+  loading->name = tr("Loading…");
   loading->parent = parent;
-
-  QTimer *timer = new QTimer(this);
-
-  QObject::connect(timer, &QTimer::timeout, this, [=]() {
-    advanceSpinner(loading->name);
-    auto loadingIndex = createIndex(loading->num(), 0, loading);
-    emit dataChanged(loadingIndex, loadingIndex, QVector<int>{Qt::DisplayRole});
-  });
 
   auto finish = [=](int code, QProcess::ExitStatus status) {
     lsl->deleteLater();
-    parent->state = Item::Ready;
-    timer->stop();
-    timer->deleteLater();
-
-    if (parent->isDeleted) {
-      delete parent;
+    // An ancestor refresh may have removed this folder while rclone was running.
+    if (!parentIndex.isValid() && parent != mRoot) {
       return;
     }
+    parent->state = Item::Ready;
 
     QString error;
     QJsonParseError parseError;
@@ -436,6 +418,11 @@ void ItemModel::load(const QPersistentModelIndex &parentIndex, Item *parent,
     if (!error.isEmpty()) {
       mSorted = false;
       loading->name = tr("Loading failed: %1").arg(error);
+      const int row = loading->num();
+      if (row > 0 && beginMoveRows(parentIndex, row, row, parentIndex, 0)) {
+        parent->childs.move(row, 0);
+        endMoveRows();
+      }
       auto index = createIndex(loading->num(), 0, loading);
       emit dataChanged(index, index, QVector<int>{Qt::DisplayRole});
       return;
@@ -537,10 +524,11 @@ void ItemModel::load(const QPersistentModelIndex &parentIndex, Item *parent,
       removeRows(i, 1, parentIndex);
     }
   }
-  beginInsertRows(parentIndex, 0, 0);
-  parent->childs.prepend(loading);
+  // Keep existing rows in place during a refresh.
+  const int row = parent->childs.size();
+  beginInsertRows(parentIndex, row, row);
+  parent->childs.append(loading);
   endInsertRows();
-  timer->start(100);
   UseRclonePassword(lsl);
   QStringList args;
   args << "lsjson" << GetRcloneConf() << GetDriveSharedWithMe() << GetShowHidden()

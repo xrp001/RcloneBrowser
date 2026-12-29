@@ -4,6 +4,10 @@
     <context>
         <name>ItemModel</name>
         <message>
+            <source>Loading…</source>
+            <translation>加载中…</translation>
+        </message>
+        <message>
             <source>Name</source>
             <translation>名称</translation>
         </message>

@@ -195,7 +195,34 @@ QString root = isLocal ? "/" : QString();
   ui.purge->setShortcutContext(Qt::WidgetWithChildrenShortcut);
   model->setFastS3(s3);
   ui.tree->setModel(model);
-  ui.tree->header()->setResizeContentsPrecision(64);
+  ui.tree->viewport()->setAttribute(Qt::WA_Hover, false);
+  auto treeHeader = ui.tree->header();
+  treeHeader->setResizeContentsPrecision(64);
+  treeHeader->setSectionResizeMode(0, QHeaderView::Fixed);
+  ui.tree->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+  // Size once so sorting and expanding folders preserve manual column widths.
+  const QStringList samples = {"1023.9 MiB", "2000-12-31 23:59:59",
+                               "DEEP_ARCHIVE"};
+  for (int i = 0; i < samples.size(); ++i) {
+    const int width = ui.tree->fontMetrics().boundingRect(samples[i]).width() + 24;
+    treeHeader->resizeSection(i + 1,
+                              qMax(treeHeader->sectionSizeHint(i + 1), width));
+  }
+  // Leave room for the folder icon and name, scrolling only on narrow windows.
+  auto fitName = [treeHeader]() {
+    const int available = treeHeader->viewport()->width() - treeHeader->length() +
+                          treeHeader->sectionSize(0);
+    const int width = qMax(180, available);
+    if (width != treeHeader->sectionSize(0)) {
+      treeHeader->resizeSection(0, width);
+    }
+  };
+  connect(treeHeader, &QHeaderView::geometriesChanged, this, fitName);
+  connect(treeHeader, &QHeaderView::sectionResized, this, [fitName](int column) {
+    if (column != 0) {
+      fitName();
+    }
+  });
   ui.tree->setIndentation(20);
   ui.path->setPlaceholderText(remote + ":/");
   connect(model, &ItemModel::iconsChanged, ui.tree->viewport(),
@@ -229,13 +256,6 @@ QString root = isLocal ? "/" : QString();
     ui.buttonHead->hide();
   }
   QTimer::singleShot(0, ui.tree, SLOT(setFocus()));
-
-  QObject::connect(model, &QAbstractItemModel::layoutChanged, this, [=]() {
-    ui.tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    ui.tree->resizeColumnToContents(1);
-    ui.tree->resizeColumnToContents(2);
-    ui.tree->resizeColumnToContents(3);
-  });
 
   QObject::connect(
       ui.tree->selectionModel(), &QItemSelectionModel::selectionChanged, this,
@@ -609,8 +629,12 @@ QString root = isLocal ? "/" : QString();
     QString pathMsg = isLocal ? QDir::toNativeSeparators(path) : path;
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
+    QPointer<RemoteWidget> page(this);
     S3ObjectTagsResult current = GetS3ObjectTags(remote, path);
     QApplication::restoreOverrideCursor();
+    if (!page) {
+      return;
+    }
 
     if (!current.ok) {
       ShowPathMessage(this, QMessageBox::Warning, "Tags",
@@ -994,7 +1018,7 @@ QString root = isLocal ? "/" : QString();
   QShortcut *close = new QShortcut(QKeySequence::Close, this);
   QObject::connect(close, &QShortcut::activated, this, [=]() {
     auto tabs = qobject_cast<QTabWidget *>(parent);
-    tabs->removeTab(tabs->indexOf(this));
+    emit tabs->tabCloseRequested(tabs->indexOf(this));
   });
 
   // Initial layout arrangement after widget is shown

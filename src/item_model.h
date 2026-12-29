@@ -5,15 +5,7 @@
 struct Item {
   Item() {}
 
-  ~Item() {
-    for (auto child : childs) {
-      if (child->isLoading()) {
-        child->isDeleted = true;
-      } else {
-        delete child;
-      }
-    }
-  }
+  ~Item() { qDeleteAll(childs); }
 
   bool isLoading() const { return state == Loading; }
 
@@ -29,7 +21,6 @@ struct Item {
   State state = Unknown;
   bool isFolder = false;
   bool details = false;
-  bool isDeleted = false;
   QString name;
   QDir path;
   QString modified;
