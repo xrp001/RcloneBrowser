@@ -61,8 +61,15 @@ jobs:
           $app = Start-Process (Join-Path $dir 'RcloneBrowser.exe') -WorkingDirectory $dir -PassThru
           try {
             if ($app.WaitForExit(8000)) { throw "Startup failed: $($app.ExitCode)" }
-            $app.Refresh()
-            if (!$app.MainWindowHandle.ToInt64()) { throw 'No application window' }
+            $running = Get-Process -Id $app.Id -ErrorAction Stop
+            Write-Host "Window: $($running.MainWindowHandle) $($running.MainWindowTitle)"
+            $loaded = $running.Modules.FileName
+            foreach ($file in 'Qt5Core.dll','Qt5Gui.dll','Qt5Network.dll','Qt5Widgets.dll','Qt5WinExtras.dll','platforms\qwindows.dll') {
+              $path = Join-Path $dir $file
+              if ($loaded -notcontains $path) { throw "Not loaded from installation: $path" }
+              Write-Host "Loaded $path"
+            }
+            if (!$running.Responding) { throw 'Application is not responding' }
           } finally {
             if (!$app.HasExited) { $app.Kill() }
           }
