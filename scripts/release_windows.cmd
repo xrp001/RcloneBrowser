@@ -255,6 +255,11 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 if exist "%TARGET%\imageformats" rd /s /q "%TARGET%\imageformats"
 
+rem Deploy the application catalog separately from Qt's own translations.
+if not exist "%TARGET%\translations" mkdir "%TARGET%\translations"
+copy /Y "%BUILD%\translations\rclonebrowser_zh_CN.qm" "%TARGET%\translations\rclonebrowser_zh_CN.qm"
+if errorlevel 1 goto :fail
+
 rem Reject incomplete or debug-only Qt deployments before creating either package.
 for %%F in (Qt5Core.dll Qt5Gui.dll Qt5Widgets.dll Qt5Network.dll Qt5WinExtras.dll platforms\qwindows.dll) do (
   if not exist "%TARGET%\%%F" (

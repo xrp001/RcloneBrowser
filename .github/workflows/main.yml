@@ -55,6 +55,15 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'RcloneBrowserTest'
           $setup = Start-Process $installer.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          $catalog = 'translations/rclonebrowser_zh_CN.qm'
+          $installed = Get-Item (Join-Path $dir $catalog) -ErrorAction Stop
+          if (!$installed.Length) { throw 'Empty Chinese translation catalog' }
+          $zip = Get-ChildItem release -Filter *.zip -File | Select-Object -First 1
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+          try {
+            $entry = $archive.GetEntry("$($zip.BaseName)/$catalog")
+            if (!$entry -or $entry.Length -ne $installed.Length) { throw 'Missing or invalid ZIP translation catalog' }
+          } finally { $archive.Dispose() }
           foreach ($file in 'Qt5Core.dll','Qt5Gui.dll','Qt5Network.dll','Qt5Widgets.dll','Qt5WinExtras.dll','platforms/qwindows.dll') {
             if (!(Test-Path (Join-Path $dir $file))) { throw "Missing $file" }
           }
